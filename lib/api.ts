@@ -2516,6 +2516,59 @@ export async function adminResumenNorac(): Promise<ResumenNorac | null> {
   catch { return null; }
 }
 
+// Gastos de Norac (super admin, 2026-12-01): cada gasto en SU moneda, sin
+// tipo de cambio; los totales vienen por moneda en céntimos.
+export type MonedaGasto = "PEN" | "USD";
+export type PorMoneda = Partial<Record<MonedaGasto, number>>;
+export interface GastoNorac {
+  id: string;
+  mes: string;
+  fecha: string | null;
+  proveedor: string;
+  concepto: string;
+  categoria: string;
+  producto: string;
+  moneda: MonedaGasto;
+  montoCentavos: number;
+  origen: string;
+  estado: string;
+  fijo: boolean;
+  refExterna: string | null;
+  nota: string | null;
+}
+export type GastoNoracEntrada = Omit<GastoNorac, "id" | "refExterna">;
+export interface ResumenGastosNorac {
+  mes: string;
+  meses: string[];
+  gastos: GastoNorac[];
+  total: PorMoneda;
+  porCategoria: Record<string, PorMoneda>;
+  porProducto: Record<string, PorMoneda>;
+  mesAnterior: { mes: string; total: PorMoneda };
+  porConfirmar: number;
+}
+
+export async function adminGastosNorac(mes?: string): Promise<ResumenGastosNorac | null> {
+  try { return await api(`/admin/norac/gastos${mes ? `?mes=${encodeURIComponent(mes)}` : ""}`, { conEmpresa: false }); }
+  catch { return null; }
+}
+
+export async function adminCrearGastoNorac(g: GastoNoracEntrada): Promise<GastoNorac> {
+  return api("/admin/norac/gastos", { method: "POST", body: g, conEmpresa: false });
+}
+
+export async function adminEditarGastoNorac(id: string, cambios: Partial<GastoNoracEntrada>): Promise<GastoNorac> {
+  return api(`/admin/norac/gastos/${encodeURIComponent(id)}`, { method: "PATCH", body: cambios, conEmpresa: false });
+}
+
+export async function adminBorrarGastoNorac(id: string): Promise<void> {
+  await api(`/admin/norac/gastos/${encodeURIComponent(id)}`, { method: "DELETE", conEmpresa: false });
+}
+
+export async function adminCopiarFijosNorac(mes: string): Promise<{ copiados: number }> {
+  return api("/admin/norac/gastos/copiar-fijos", { method: "POST", body: { mes }, conEmpresa: false });
+}
+
 export async function adminResumenPlacas(): Promise<{
   total: number; libres: number; activas: number; bloqueadas: number; enDemo?: number;
   placas: PlacaAdmin[]; vendedores?: VendedorPlacas[];

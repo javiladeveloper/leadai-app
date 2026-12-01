@@ -23,7 +23,21 @@ export const SECCIONES_ADMIN = [
   // Torre de control Norac (2026-08-29): MRR real, cuentas, placas por marca
   // y conexiones del ecosistema — la vista de dueño de grupo.
   { href: "/admin/norac", label: "Norac", Icono: IconoReportes },
+  // Gastos de Norac (2026-12-01): lo que pagamos cada mes, cada moneda por su lado.
+  { href: "/admin/norac/gastos", label: "Gastos", Icono: IconoReportes },
 ];
+
+/**
+ * La sección activa es la de prefijo MÁS LARGO (2026-12-01): con "Gastos" en
+ * /admin/norac/gastos, el prefijo /admin/norac encendía también "Norac".
+ * /admin es exacto. La usan el sidebar y la barra de móvil.
+ */
+export function seccionActiva(path: string): string | null {
+  if (path === "/admin") return "/admin";
+  const candidatas = SECCIONES_ADMIN.map((s) => s.href)
+    .filter((h) => h !== "/admin" && (path === h || path.startsWith(`${h}/`)));
+  return candidatas.sort((a, b) => b.length - a.length)[0] ?? null;
+}
 
 // Sidebar del panel de super admin. Marca distinta (badge "ADMIN") para dejar
 // claro que es el panel de plataforma, no el de un negocio.
@@ -42,8 +56,7 @@ export function AdminSidebar() {
       </div>
       <nav className="flex-1 space-y-1 px-3">
         {SECCIONES_ADMIN.map(({ href, label, Icono }) => {
-          // /admin es exacto; el resto por prefijo (para subrutas futuras).
-          const activo = href === "/admin" ? path === "/admin" : path.startsWith(href);
+          const activo = seccionActiva(path) === href;
           return (
             <Link
               key={href}

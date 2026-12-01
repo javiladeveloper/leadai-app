@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SECCIONES_ADMIN } from "@/components/admin/AdminSidebar";
+import { SECCIONES_ADMIN, seccionActiva } from "@/components/admin/AdminSidebar";
 
 /**
  * LA NAVEGACIÓN DEL PANEL DE PLATAFORMA EN EL CELULAR (2026-09-09).
@@ -27,8 +27,8 @@ export function AdminNavInferior() {
     <nav className="sticky bottom-0 z-20 border-t border-linea bg-carta/95 backdrop-blur lg:hidden">
       <div className="mx-auto flex max-w-[460px]">
         {SECCIONES_ADMIN.map(({ href, label, corto, Icono }) => {
-          // /admin es exacto; el resto por prefijo (mismo criterio que el sidebar).
-          const activo = href === "/admin" ? path === "/admin" : path.startsWith(href);
+          // Mismo criterio que el sidebar: el prefijo más largo gana.
+          const activo = seccionActiva(path) === href;
           return (
             <Link
               key={href}

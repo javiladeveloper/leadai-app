@@ -33,7 +33,8 @@ test('la barra NO duplica la lista de secciones: la importa del sidebar', () => 
   // Dos listas paralelas es cómo el panel de negocio se desincronizó antes:
   // agregar una sección obligaba a acordarse de dos archivos.
   const barra = leer('../components/admin/AdminNavInferior.tsx');
-  assert.match(barra, /import \{ SECCIONES_ADMIN \}/);
+  // (También puede importar `seccionActiva`, el criterio común de "activa".)
+  assert.match(barra, /import \{ SECCIONES_ADMIN[ ,}]/);
   // Y no define ninguna lista propia de rutas.
   assert.doesNotMatch(barra, /href: "\/admin/);
 });

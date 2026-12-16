@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { esCelular, comoAbrirConexion } from '../lib/conectar-canal.ts';
+import { esCelular, comoAbrirConexion, buscarPendientesAlVolver } from '../lib/conectar-canal.ts';
 
 /**
  * CONECTAR INSTAGRAM / MESSENGER / TIKTOK DESDE EL CELULAR (2026-09-09).
@@ -61,6 +61,45 @@ test('al volver de la red hay que recargar la lista, no confiar en postMessage',
   // es como vuelve un celular; `visibilitychange`, volver a la pestaña.
   assert.match(src, /pageshow|visibilitychange/,
     'el panel no se entera de que el dueño volvió de autorizar');
+});
+
+/**
+ * VOLVER POR «VOLVER AL PANEL» NO MOSTRABA QUÉ PÁGINA ELEGIR (2026-12-16).
+ *
+ * Caso real: reconectando Messenger de NoracX por redirección, Meta devolvió
+ * 10 páginas → el backend no guardó ninguna y las dejó pendientes. El botón
+ * «Volver al panel» del callback hace una CARGA NUEVA de la página: se pierde
+ * el ref `fuiAAutorizar` y la selección vuelve a WhatsApp, así que nunca se
+ * consultaban los pendientes y la lista «¿Cuál quieres conectar?» no salía.
+ * Al montar hay que buscar pendientes en las redes OAuth y abrir esa red.
+ */
+test('al montar encuentra la red con páginas pendientes de elegir', async () => {
+  const consultadas = [];
+  const r = await buscarPendientesAlVolver(async (tipo) => {
+    consultadas.push(tipo);
+    return tipo === 'messenger' ? [{ cuentaExterna: '1091712990685220', nombre: 'NoracX' }, { cuentaExterna: '2', nombre: 'Otra' }] : [];
+  });
+  assert.equal(r?.tipo, 'messenger');
+  assert.equal(r?.cuentas.length, 2);
+  assert.ok(!consultadas.includes('whatsapp'), 'WhatsApp no usa pendientes de OAuth');
+});
+
+test('sin pendientes no cambia nada', async () => {
+  assert.equal(await buscarPendientesAlVolver(async () => []), null);
+});
+
+test('si una consulta falla, revisa las demás redes', async () => {
+  const r = await buscarPendientesAlVolver(async (tipo) => {
+    if (tipo === 'instagram') throw new Error('red caída');
+    return tipo === 'messenger' ? [{ cuentaExterna: 'x', nombre: null }] : [];
+  });
+  assert.equal(r?.tipo, 'messenger');
+});
+
+test('el panel busca pendientes al montar, no solo tras postMessage', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../components/panel/PanelCanales.tsx', import.meta.url), 'utf8');
+  assert.match(src, /buscarPendientesAlVolver\(/);
 });
 
 test('el fallo al abrir se le DICE al dueño, no se traga', async () => {

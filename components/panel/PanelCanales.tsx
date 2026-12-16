@@ -11,7 +11,7 @@ import { leerSesion, leerEmpresaActiva } from "@/lib/auth";
 import { listarSucursales, type Sucursal } from "@/lib/cocina";
 import { IconoWhatsApp, IconoInstagram, IconoMessenger, IconoTikTok } from "@/components/Iconos";
 import ConectarWhatsApp from "@/components/ConectarWhatsApp";
-import { esCelular, comoAbrirConexion } from "@/lib/conectar-canal";
+import { esCelular, comoAbrirConexion, buscarPendientesAlVolver } from "@/lib/conectar-canal";
 
 // Metadatos de cada red: ícono, nombre, color de marca y cómo se conecta.
 const REDES: {
@@ -132,7 +132,16 @@ export function PanelCanales() {
     await actualizarCanal(c.id, { sucursalId: sucursalId || null });
     await cargar();
   }
-  useEffect(() => { cargar(); }, []);
+  useEffect(() => {
+    cargar();
+    // Volver por «Volver al panel» es una carga nueva: si quedaron cuentas
+    // por elegir, abrir esa red con la lista (ver buscarPendientesAlVolver).
+    void buscarPendientesAlVolver(cuentasPendientes).then((r) => {
+      if (!r) return;
+      setSeleccion(r.tipo);
+      setPendientes(r.cuentas);
+    });
+  }, []);
 
   // EL POPUP AVISA CUANDO TERMINA (2026-08-26, feedback de Jonathan probando
   // TikTok: la conexión abría otra pestaña y el panel no se enteraba hasta

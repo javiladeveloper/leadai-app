@@ -39,3 +39,32 @@ export type ModoApertura = "redireccion" | "popup";
 export function comoAbrirConexion(enCelular: boolean): ModoApertura {
   return enCelular ? "redireccion" : "popup";
 }
+
+/** Redes cuyo OAuth puede devolver varias cuentas para elegir. */
+const REDES_CON_PENDIENTES = ["messenger", "instagram", "tiktok"] as const;
+export type RedConPendientes = (typeof REDES_CON_PENDIENTES)[number];
+
+/**
+ * AL VOLVER POR «VOLVER AL PANEL» HAY QUE MIRAR SI QUEDÓ ALGO POR ELEGIR
+ * (2026-12-16, reconectando Messenger de NoracX desde Meta).
+ *
+ * Ese botón del callback hace una carga NUEVA del panel: se pierde el ref que
+ * decía "fui a autorizar" y la red seleccionada vuelve a WhatsApp. Con varias
+ * páginas el backend no guarda ninguna y las deja pendientes 10 minutos; si
+ * nadie las consulta, la lista para elegir nunca aparece. Se revisan las redes
+ * OAuth en orden y se devuelve la primera con pendientes. Un fallo en una red
+ * no tapa a las otras.
+ */
+export async function buscarPendientesAlVolver<C>(
+  consultar: (tipo: RedConPendientes) => Promise<C[]>,
+): Promise<{ tipo: RedConPendientes; cuentas: C[] } | null> {
+  for (const tipo of REDES_CON_PENDIENTES) {
+    try {
+      const cuentas = await consultar(tipo);
+      if (cuentas.length > 0) return { tipo, cuentas };
+    } catch {
+      // Sigue con la siguiente red.
+    }
+  }
+  return null;
+}

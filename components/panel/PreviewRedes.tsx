@@ -26,7 +26,7 @@ import { useState } from "react";
  * el recorte y el corte de texto, que es donde se llevan las sorpresas.
  */
 
-type RedId = "instagram" | "messenger" | "tiktok";
+type RedId = "instagram" | "messenger" | "tiktok" | "youtube";
 /** Lo que se puede previsualizar: cada red, y la historia (2026-09-25). */
 type Vista = RedId | "historia";
 
@@ -40,6 +40,7 @@ export function PreviewRedes({
   formato = "post",
   link,
   vistaLink,
+  tituloYouTube = "",
 }: {
   /** Las que eligió publicar. Vacío = se muestra Instagram como referencia. */
   redes: string[];
@@ -60,9 +61,11 @@ export function PreviewRedes({
   link?: string;
   /** La tarjeta que arma Facebook con el link; `undefined` mientras se lee. */
   vistaLink?: VistaLink | null;
+  /** En un Short se ve el título, no la descripción. */
+  tituloYouTube?: string;
 }) {
-  const disponibles = (["instagram", "messenger", "tiktok"] as RedId[]).filter(
-    (r) => redes.includes(r) && !(formato === "historia" && r === "tiktok"),
+  const disponibles = (["instagram", "messenger", "tiktok", "youtube"] as RedId[]).filter(
+    (r) => redes.includes(r) && !(formato === "historia" && (r === "tiktok" || r === "youtube")),
   );
   const posts: Vista[] = formato === "historia"
     ? []
@@ -124,8 +127,18 @@ export function PreviewRedes({
           vistaLink={vistaLink}
         />
       )}
+      {activa === "youtube" && (
+        <PreviewVertical
+          red="YouTube"
+          negocio={negocio}
+          texto={tituloYouTube || "Aquí va el título de tu video"}
+          mediaUrls={mediaUrls}
+          tipoMedia={tipoMedia}
+        />
+      )}
       {activa === "tiktok" && (
-        <PreviewTikTok
+        <PreviewVertical
+          red="TikTok"
           negocio={negocio}
           texto={conLink(texto, link)}
           mediaUrls={mediaUrls}
@@ -148,6 +161,7 @@ const NOMBRE: Record<Vista, string> = {
   instagram: "Instagram",
   messenger: "Facebook",
   tiktok: "TikTok",
+  youtube: "YouTube",
   historia: "Historia",
 };
 
@@ -399,15 +413,15 @@ function PreviewFacebook({
 }
 
 /**
- * TIKTOK: pantalla completa VERTICAL, con el texto encima del video.
+ * TIKTOK Y SHORTS: pantalla completa VERTICAL, con el texto encima del video.
  *
  * Es donde más se sorprende la gente: un video horizontal queda con dos
  * franjas negras enormes, y eso solo se entiende viéndolo.
  */
-function PreviewTikTok({
-  negocio, texto, mediaUrls, tipoMedia,
+function PreviewVertical({
+  red, negocio, texto, mediaUrls, tipoMedia,
 }: {
-  negocio: string; texto: string;
+  red: "TikTok" | "YouTube"; negocio: string; texto: string;
   mediaUrls: string[]; tipoMedia: "imagen" | "video" | null;
 }) {
   return (
@@ -417,7 +431,7 @@ function PreviewTikTok({
           <Media mediaUrls={mediaUrls} tipoMedia={tipoMedia} clase="h-full w-full object-contain" />
         ) : (
           <div className="grid h-full place-items-center px-4 text-center text-[0.78rem] text-white/60">
-            TikTok necesita un video vertical
+            {red} necesita un video vertical
           </div>
         )}
       </div>

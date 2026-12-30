@@ -41,7 +41,7 @@ export function comoAbrirConexion(enCelular: boolean): ModoApertura {
 }
 
 /** Redes cuyo OAuth puede devolver varias cuentas para elegir. */
-const REDES_CON_PENDIENTES = ["messenger", "instagram", "tiktok"] as const;
+const REDES_CON_PENDIENTES = ["messenger", "instagram", "tiktok", "youtube"] as const;
 export type RedConPendientes = (typeof REDES_CON_PENDIENTES)[number];
 
 /**

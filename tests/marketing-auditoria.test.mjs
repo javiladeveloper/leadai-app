@@ -102,7 +102,7 @@ const router = { replace() {} };
 const globalNegocios = { modoGlobal: false, negocios: [], tenantLista: 't1', listaLista: true, enfocado: 't1' };
 function publicador(api) {
   globalThis.window = { addEventListener() {}, removeEventListener() {}, confirm: () => false };
-  return montar('components/panel/PublicarPanel.tsx', 'default', { plantillasPost: async () => [], listarCanales: async () => [{ activo: true, tipo: 'messenger' }], ...api }, { embebido: true, tenant: 't1' }, {
+  return montar('components/panel/PublicarPanel.tsx', 'default', { plantillasPost: async () => [], tiposDeCanal: async () => [], listarCanales: async () => [{ activo: true, tipo: 'messenger' }], ...api }, { embebido: true, tenant: 't1' }, {
     'next/navigation': { useRouter: () => router },
     '@/lib/auth': { haySesion: () => true, empresasVisibles: () => [], leerEmpresaActiva: () => 't1' },
     '@/components/panel/GlobalNegocios': { useSeccionGlobal: () => globalNegocios, BarraNegociosGlobal: () => null },
@@ -276,4 +276,44 @@ test('publicación parcial conserva borrador y reintenta solo Instagram sin dupl
   assert.deepEqual(llamadas[1].datos.mediaUrls, ['https://media.test/foto.png']);
   assert.equal(h.buscar((n) => n.type === 'textarea').props.value, '');
   assert.equal(boton(h, /Página de Facebook/).props.disabled, false);
+});
+
+test('YouTube: apagado no aparece; prendido exige título, visibilidad y público antes de publicar', async (t) => {
+  const lista = { listarPublicaciones: async () => ({ items: [], siguiente: null }) };
+  const apagado = publicador(lista); await apagado.flush();
+  assert.doesNotMatch(apagado.texto(), /YouTube/); apagado.unmount();
+
+  const anteriores = { document: globalThis.document, FileReader: globalThis.FileReader };
+  globalThis.document = { createElement: () => ({ duration: 65, videoWidth: 1080, videoHeight: 1920, set src(_v) { queueMicrotask(() => this.onloadedmetadata()); } }) };
+  globalThis.FileReader = class { readAsDataURL() { this.result = 'data:video/mp4;base64,AA=='; queueMicrotask(() => this.onload()); } };
+  t.after(() => { for (const [k, v] of Object.entries(anteriores)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; } });
+
+  const enviados = [];
+  const h = publicador({
+    ...lista,
+    tiposDeCanal: async () => ['youtube'],
+    listarCanales: async () => [{ activo: true, tipo: 'youtube' }],
+    canalYouTube: async () => 'Hazlo Tilín',
+    estadoYouTube: async () => ({ estado: 'publicado' }),
+    subirMediaPost: async () => ({ ok: true, url: 'https://media.test/v.mp4', tipoMedia: 'video' }),
+    crearPublicacion: async (d) => { enviados.push(structuredClone(d)); return { ok: false, error: 'corte' }; },
+  });
+  t.after(() => h.unmount());
+  await h.flush();
+  h.buscar((n) => n.type === 'textarea').props.onChange({ target: { value: 'Descripción' } });
+  await h.buscar((n) => n.type === 'input' && n.props.type === 'file').props.onChange({ target: { files: [new File(['v'], 'v.mp4', { type: 'video/mp4' })], value: '' } });
+  await h.flush();
+  assert.match(h.texto(), /Hazlo Tilín/);
+  assert.match(h.texto(), /ponle un título/);
+  assert.equal(boton(h, /^Publicar ahora$/).props.disabled, true);
+
+  const campo = (fin) => h.buscar((n) => String(n.props.id ?? '').endsWith(fin));
+  campo('-yt-titulo').props.onChange({ target: { value: 'El Niño' } }); await h.flush();
+  campo('-yt-privacidad').props.onChange({ target: { value: 'private' } }); await h.flush();
+  assert.equal(boton(h, /^Publicar ahora$/).props.disabled, true);
+  h.buscar((n) => n.props.type === 'radio').props.onChange(); await h.flush();
+  assert.equal(boton(h, /^Publicar ahora$/).props.disabled, false);
+  await boton(h, /^Publicar ahora$/).props.onClick(); await h.flush();
+  assert.deepEqual(enviados[0].canales, ['youtube']);
+  assert.deepEqual(enviados[0].ajustesYouTube, { titulo: 'El Niño', privacidad: 'private', paraNinos: false, hechoConIA: false });
 });

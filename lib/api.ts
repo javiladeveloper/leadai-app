@@ -1900,7 +1900,7 @@ export async function obtenerFrasesRapidas(tenant?: string): Promise<{ id: strin
 }
 
 // ── Canales (redes conectadas) ──────────────────────────────
-export type TipoCanal = "whatsapp" | "instagram" | "messenger" | "tiktok";
+export type TipoCanal = "whatsapp" | "instagram" | "messenger" | "tiktok" | "youtube";
 
 export interface Canal {
   id: string;
@@ -1984,6 +1984,12 @@ export async function tieneCanalActivo(tenant?: string): Promise<boolean> {
   } catch {
     return true;
   }
+}
+
+/** Las redes que el servidor tiene prendidas. Si falla, `[]`: no se ofrece lo que quizá no se pueda conectar. */
+export async function tiposDeCanal(tenant?: string): Promise<string[]> {
+  try { return (await api<{ tipo: string }[]>("/canales/tipos", { tenant })).map((t) => t.tipo); }
+  catch { return []; }
 }
 
 export function listarCanalesComentarios(tenant?: string): Promise<Canal[]> {
@@ -2320,6 +2326,29 @@ export interface AjustesTikTok {
   marcaPropia?: boolean;
   /** Contenido comercial: promociona a un tercero (colaboración pagada). */
   contenidoDeMarca?: boolean;
+  /** TikTok le pone su etiqueta de "generado por IA" (2026-12-29). */
+  hechoConIA?: boolean;
+}
+
+/** YOUTUBE (2026-12-29): el mismo video, como Short. */
+export type PrivacidadYouTube = "public" | "unlisted" | "private";
+export interface AjustesYouTube {
+  titulo: string;
+  privacidad: PrivacidadYouTube;
+  paraNinos: boolean;
+  hechoConIA?: boolean;
+}
+
+/** Nombre del canal conectado; `null` si no se pudo saber. */
+export async function canalYouTube(tenant?: string): Promise<string | null> {
+  try { return (await api<{ canal?: string | null }>("/publicaciones/youtube/opciones", { tenant })).canal ?? null; }
+  catch { return null; }
+}
+
+/** Responde igual que TikTok: procesando, publicado o fallido con su motivo. */
+export async function estadoYouTube(videoId: string, tenant?: string): Promise<EstadoTikTok | null> {
+  try { return await api<EstadoTikTok>(`/publicaciones/youtube/estado/${encodeURIComponent(videoId)}`, { tenant }); }
+  catch { return null; }
 }
 
 /** En qué va un video mandado a TikTok (tarda unos minutos en procesarse). */
@@ -2343,6 +2372,7 @@ export async function crearPublicacion(input: {
   canales: string[];
   programadaPara?: string;
   ajustesTikTok?: AjustesTikTok;
+  ajustesYouTube?: AjustesYouTube;
   /** Post/Reel, historia o los dos (2026-09-25). Sin él, post como siempre. */
   formato?: "post" | "historia" | "ambos";
   /** Link opcional (2026-10-01): Facebook lo muestra con vista previa; en Instagram y TikTok va al final del texto. */

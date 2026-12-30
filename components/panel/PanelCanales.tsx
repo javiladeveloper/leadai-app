@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import {
   listarCanales, obtenerUrlOAuth, actualizarCanal, eliminarCanal, liberarCanal, pausarCanal, reactivarCanal,
   cuentasPendientes, elegirCuenta,
-  listarTiktokAds, urlTiktokAds, desconectarTiktokAds,
+  listarTiktokAds, urlTiktokAds, desconectarTiktokAds, tiposDeCanal,
   type Canal, type TipoCanal, type CuentaPendiente, type CuentaTikTokAds,
 } from "@/lib/api";
 import { leerSesion, leerEmpresaActiva } from "@/lib/auth";
 import { listarSucursales, type Sucursal } from "@/lib/cocina";
-import { IconoWhatsApp, IconoInstagram, IconoMessenger, IconoTikTok } from "@/components/Iconos";
+import { IconoWhatsApp, IconoInstagram, IconoMessenger, IconoTikTok, IconoYouTube } from "@/components/Iconos";
 import ConectarWhatsApp from "@/components/ConectarWhatsApp";
 import { esCelular, comoAbrirConexion, buscarPendientesAlVolver } from "@/lib/conectar-canal";
 
@@ -27,6 +27,7 @@ const REDES: {
   { tipo: "instagram", nombre: "Instagram", Icono: IconoInstagram, color: "#C13584", descripcion: "Mensajes directos de tu cuenta de Instagram", metodo: "oauth" },
   { tipo: "messenger", nombre: "Messenger", Icono: IconoMessenger, color: "#0084FF", descripcion: "Mensajes de tu página de Facebook", metodo: "oauth" },
   { tipo: "tiktok", nombre: "TikTok", Icono: IconoTikTok, color: "#010101", descripcion: "Publica tus videos y promos en tu cuenta", metodo: "oauth" },
+  { tipo: "youtube", nombre: "YouTube", Icono: IconoYouTube, color: "#FF0000", descripcion: "Publica tus videos como Shorts en tu canal", metodo: "oauth" },
 ];
 
 export function PanelCanales() {
@@ -70,13 +71,16 @@ export function PanelCanales() {
    */
   const [tiktokAds, setTiktokAds] = useState<CuentaTikTokAds[]>([]);
   const [adsConfigurado, setAdsConfigurado] = useState(false);
+  // YouTube solo se ofrece si el servidor lo tiene prendido.
+  const [hayYouTube, setHayYouTube] = useState(false);
 
   async function cargar() {
     setCargando(true);
-    const [cs, ls, ads] = await Promise.all([
-      listarCanales(), listarSucursales(), listarTiktokAds(),
+    const [cs, ls, ads, tipos] = await Promise.all([
+      listarCanales(), listarSucursales(), listarTiktokAds(), tiposDeCanal(),
     ]);
     setCanales(cs);
+    setHayYouTube(tipos.includes("youtube") || cs.some((c) => c.tipo === "youtube"));
     setLocales(ls);
     setTiktokAds(ads.cuentas);
     setAdsConfigurado(ads.configurado);
@@ -197,6 +201,7 @@ export function PanelCanales() {
   const cuenta = (tipo: TipoCanal) => canales.filter((c) => c.tipo === tipo).length;
 
   const red = REDES.find((r) => r.tipo === seleccion)!;
+  const redesVisibles = REDES.filter((r) => r.tipo !== "youtube" || hayYouTube);
   const conexiones = canales.filter((c) => c.tipo === seleccion);
 
   async function conectarOAuth(tipo: TipoCanal) {
@@ -299,7 +304,10 @@ export function PanelCanales() {
   async function desconectar(c: Canal) {
     if (c.tipo === "whatsapp") return desconectarWhatsApp(c);
     const seguro = window.confirm(
-      `¿Quitar ${c.nombre || c.cuentaExterna} de LeadAI?\n\n` +
+      c.tipo === "youtube"
+        ? `¿Quitar ${c.nombre || c.cuentaExterna} de LeadAI?\n\n` +
+          "Ya no podrás publicar videos en este canal desde aquí. Los que ya publicaste se quedan en YouTube."
+        : `¿Quitar ${c.nombre || c.cuentaExterna} de LeadAI?\n\n` +
         "Los mensajes que lleguen después ya NO entrarán a LeadAI. Tus conversaciones y leads " +
         "NO se borran. Para volver hay que conectarla otra vez.\n\n" +
         "Si solo quieres que el bot deje de responder un rato, mejor usa \"Pausar\": no se pierde nada.",
@@ -349,8 +357,8 @@ export function PanelCanales() {
     // con solo cuatro redes, la columna desperdiciaba media pantalla y el
     // detalle no llenaba la otra mitad.
     <div className="space-y-4">
-      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-        {REDES.map((r) => {
+      <div className={`grid gap-2.5 sm:grid-cols-2 ${hayYouTube ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
+        {redesVisibles.map((r) => {
           const n = cuenta(r.tipo);
           const activa = seleccion === r.tipo;
           return (
@@ -595,7 +603,8 @@ export function PanelCanales() {
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
-                        <button
+                        {/* En YouTube no hay mensajes que pausar: solo se publica. */}
+                        {c.tipo !== "youtube" && <button
                           onClick={() => alternar(c)}
                             title={estaPausado(c) ? "Reactivar: el bot vuelve a responder por aquí" : "Pausar: el bot deja de responder, pero los mensajes siguen llegando"}
                           className={`rounded-chip px-2.5 py-1 text-[0.72rem] font-bold ${
@@ -603,10 +612,10 @@ export function PanelCanales() {
                           }`}
                         >
                           {estaPausado(c) ? "Pausado · Reactivar" : "Activo"}
-                        </button>
+                        </button>}
                         <button
                           onClick={() => desconectar(c)}
-                          title={`Quitar esta cuenta de ${red.nombre} de LeadAI (para pausar el bot usa el botón Activo)`}
+                          title={`Quitar esta cuenta de ${red.nombre} de LeadAI${c.tipo === "youtube" ? "" : " (para pausar el bot usa el botón Activo)"}`}
                           className="rounded-chip px-2 py-1 text-[0.72rem] font-semibold text-frio transition hover:bg-alerta/10 hover:text-alerta"
                         >
                           Quitar
@@ -660,6 +669,13 @@ export function PanelCanales() {
                   📌 TikTok solo permite <b>publicar videos</b> desde apps como LeadAI — sus
                   mensajes directos no llegan al panel (TikTok aún no lo permite a nadie).
                   Tus conversaciones siguen por WhatsApp, Instagram y Messenger.
+                </p>
+              )}
+
+              {red.tipo === "youtube" && (
+                <p className="mt-3 rounded-xl bg-arena px-3.5 py-2.5 text-[0.8rem] text-tinta-2">
+                  📌 Esta conexión es solo para <b>publicar videos</b>. Un video vertical de hasta
+                  3 minutos sale como Short. Los comentarios de YouTube no llegan al panel.
                 </p>
               )}
 

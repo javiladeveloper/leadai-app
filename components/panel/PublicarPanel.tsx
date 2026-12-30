@@ -9,7 +9,8 @@ import { haySesion, leerEmpresaActiva, empresasVisibles } from "@/lib/auth";
 import {
   listarPublicaciones, plantillasPost, subirMediaPost, crearPublicacion,
   listarCanales, borrarPublicacion, opcionesTikTok, estadoTikTok,
-  type Publicacion, type PlantillaPost, type OpcionesTikTok,
+  canalYouTube, estadoYouTube, tiposDeCanal,
+  type Publicacion, type PlantillaPost, type OpcionesTikTok, type EstadoTikTok, type PrivacidadYouTube,
   vistaDeLink,
   type VistaLink,
 } from "@/lib/api";
@@ -17,7 +18,7 @@ import { SkeletonLista } from "@/components/Skeletons";
 import {
   MAX_MEDIA, revisarTanda, tipoMediaDe, moverEn, faltaParaPublicar,
   textoProgreso, porcentajeProgreso, type ProgresoSubida,
-  FORMATOS, chequeosDeHistoria, mensajeTrasPublicar, type FormatoPublicacion,
+  FORMATOS, chequeosDeHistoria, mensajeTrasPublicar, faltaParaYouTube, chequeosDeYouTube, MAX_TITULO_YOUTUBE, type FormatoPublicacion,
 } from "@/lib/carrusel-media";
 import { BarraNegociosGlobal, useSeccionGlobal } from "@/components/panel/GlobalNegocios";
 import { HeroSeccion, CabeceraFormulario, PublicarIlustracion } from "@/components/panel/HeroSeccion";
@@ -36,7 +37,23 @@ const REDES = [
   // (audit de Direct Post aprobado) el video sale con la visibilidad que elige
   // el dueño, público incluido; antes TikTok lo forzaba a privado.
   { id: "tiktok", label: "TikTok (video)" },
+  // Solo aparece si el servidor lo tiene prendido (ver `hayYouTube`).
+  { id: "youtube", label: "YouTube (Short)" },
 ];
+
+const NOMBRE_RED: Record<string, string> = {
+  instagram: "Instagram", messenger: "Facebook", tiktok: "TikTok", youtube: "YouTube",
+};
+const nombreRed = (canal: string) => NOMBRE_RED[canal] ?? canal;
+
+const PRIVACIDAD_YOUTUBE: { id: PrivacidadYouTube; label: string }[] = [
+  { id: "public", label: "Público — lo ve cualquiera" },
+  { id: "unlisted", label: "Oculto — solo quien tenga el enlace" },
+  { id: "private", label: "Privado — solo tú" },
+];
+
+/** En qué va un video que la red todavía está procesando. */
+type Seguimiento = EstadoTikTok | null;
 
 /**
  * Los niveles de privacidad de TikTok, dichos como los entiende un negocio.
@@ -92,6 +109,7 @@ function chequeosDeRed(
       }
     }
   }
+  if (red === "youtube") c.push(...chequeosDeYouTube({ esVideo: Boolean(esVideo), ...ctx.meta }));
   if (red === "instagram") {
     if (!ctx.mediaUrl) {
       c.push({ nivel: "bloqueo", texto: "Instagram no publica solo texto: agrega una imagen o un video." });
@@ -218,8 +236,16 @@ export default function PublicarPanel(
   const [ttPermiteDueto, setTtPermiteDueto] = useState(false);
   const [ttPermiteStitch, setTtPermiteStitch] = useState(false);
   /** En qué va el último video mandado a TikTok (TikTok lo procesa unos minutos). */
-  const [ttEstado, setTtEstado] = useState<"" | "procesando" | "publicado" | "fallido">("");
-  const [ttEstadoMotivo, setTtEstadoMotivo] = useState("");
+  const [ttEstado, setTtEstado] = useState<Seguimiento>(null);
+  // YOUTUBE (2026-12-29): ver `faltaParaYouTube` sobre por qué nada viene elegido.
+  const [hayYouTube, setHayYouTube] = useState(false);
+  const [ytCanal, setYtCanal] = useState<string | null>(null);
+  const [ytTitulo, setYtTitulo] = useState("");
+  const [ytPrivacidad, setYtPrivacidad] = useState<PrivacidadYouTube | "">("");
+  const [ytParaNinos, setYtParaNinos] = useState<boolean | null>(null);
+  const [ytEstado, setYtEstado] = useState<Seguimiento>(null);
+  // Una sola casilla para TikTok y YouTube: el video es el mismo.
+  const [hechoConIA, setHechoConIA] = useState(false);
   const [publicando, setPublicando] = useState(false);
   const [msg, setMsg] = useState("");
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -269,10 +295,11 @@ export default function PublicarPanel(
     paginaOcupada.current = false;
     setCargandoMas(false);
     try {
-      const [r, pl, cs] = await Promise.all([
+      const [r, pl, cs, tipos] = await Promise.all([
         listarPublicaciones(g.tenantLista),
         plantillasPost(g.tenantLista),
         listarCanales(g.tenantLista),
+        tiposDeCanal(g.tenantLista),
       ]);
       if (turno !== cargaActual.current) return;
       setPosts(r.items);
@@ -280,6 +307,7 @@ export default function PublicarPanel(
       setPlantillas(pl);
       const activas = new Set(cs.filter((c) => c.activo).map((c) => c.tipo as string));
       setConectadas(activas);
+      setHayYouTube(activas.has("youtube") || tipos.includes("youtube"));
       // Solo se pueden elegir redes CONECTADAS: al cambiar de negocio se
       // desmarcan las que acá no existen; si no había nada marcado, se
       // preseleccionan las conectadas (menos un clic para el caso común).
@@ -321,7 +349,7 @@ export default function PublicarPanel(
     if (!g.modoGlobal || g.negocios.length < 2) return;
     let vivo = true;
     (async () => {
-      const publicables = new Set(["instagram", "messenger", "tiktok"]);
+      const publicables = new Set(REDES.map((x) => x.id));
       const listas = await Promise.all(
         g.negocios.map(async (n) => {
           const cs = await listarCanales(n.tenantId);
@@ -407,6 +435,14 @@ export default function PublicarPanel(
     });
     return () => { vivo = false; };
   }, [quiereTikTok, g.tenantLista]);
+
+  const quiereYouTube = redes.includes("youtube");
+  useEffect(() => {
+    if (!quiereYouTube) return;
+    let vivo = true;
+    void canalYouTube(g.tenantLista).then((c) => { if (vivo) setYtCanal(c); });
+    return () => { vivo = false; };
+  }, [quiereYouTube, g.tenantLista]);
 
   function usarPlantilla(pl: PlantillaPost) {
     // Inserta el texto LISTO de la plantilla (sin IA): el dueño reemplaza los
@@ -512,7 +548,10 @@ export default function PublicarPanel(
   const hayBloqueo = chequeos.some((c) => c.lista.some((x) => x.nivel === "bloqueo"))
     || historia.some((x) => x.nivel === "bloqueo");
   // Lo que falta para poder publicar, dicho en vez de un botón gris y mudo.
-  const falta = faltaParaPublicar({ texto, cantidadMedia: mediaUrls.length, redes, programar, fecha, formato });
+  const falta = [
+    ...faltaParaPublicar({ texto, cantidadMedia: mediaUrls.length, redes, programar, fecha, formato }),
+    ...(quiereYouTube ? faltaParaYouTube({ titulo: ytTitulo, privacidad: ytPrivacidad, paraNinos: ytParaNinos }) : []),
+  ];
 
   // La historia no lleva texto ni link: ahí el campo ni aparece.
   const linkNormalizado = formato === "historia" ? {} : normalizarLink(linkTexto);
@@ -568,7 +607,11 @@ export default function PublicarPanel(
             desactivarStitch: !ttPermiteStitch,
             marcaPropia: ttComercial && ttMarcaPropia,
             contenidoDeMarca: ttComercial && ttDeMarca,
+            hechoConIA,
           }
+        : undefined,
+      ajustesYouTube: quiereYouTube && ytPrivacidad && ytParaNinos !== null
+        ? { titulo: ytTitulo.trim(), privacidad: ytPrivacidad, paraNinos: ytParaNinos, hechoConIA }
         : undefined,
     }, g.tenantLista);
     if (contexto !== contextoActual.current) return;
@@ -577,7 +620,6 @@ export default function PublicarPanel(
       // cada destino. Decir "publicado" cuando TikTok lo rebotó es mentirle al
       // dueño (y TikTok lo mira en su audit).
       const fallidos = (r.publicacion?.destinos ?? []).filter((d) => d.estado === "fallida");
-      const nombreRed = (c: string) => (c === "tiktok" ? "TikTok" : c === "instagram" ? "Instagram" : "Facebook");
       if (fallidos.length > 0) {
         const pendientes = [...new Set(fallidos.map((d) => d.canal))];
         redesReintentoRef.current = pendientes;
@@ -590,12 +632,17 @@ export default function PublicarPanel(
         redesReintentoRef.current = null;
         setRedesReintento(null);
         setTexto(""); setLinkTexto(""); quitarMedia(); setProgramar(false); setFecha("");
+        // Son declaraciones sobre ESTE video: el siguiente se declara de nuevo.
+        setYtTitulo(""); setYtParaNinos(null); setHechoConIA(false);
         setMsg(`✓ ${mensajeTrasPublicar(formato, programar)}`);
       }
-      // TikTok procesa el video unos minutos: se sigue su estado para que el
+      // TikTok y YouTube procesan el video unos minutos: se sigue su estado para que el
       // dueño sepa si ya salió o si falló (lo exige la guía de Direct Post).
-      const ttDestino = r.publicacion?.destinos.find((d) => d.canal === "tiktok" && d.postExterno);
-      if (ttDestino?.postExterno) seguirTikTok(ttDestino.postExterno);
+      const idEn = (canal: string) => r.publicacion?.destinos.find((d) => d.canal === canal && d.postExterno)?.postExterno;
+      const enTikTok = idEn("tiktok");
+      const enYouTube = idEn("youtube");
+      if (enTikTok) seguirVideo(enTikTok, estadoTikTok, setTtEstado);
+      if (enYouTube) seguirVideo(enYouTube, estadoYouTube, setYtEstado);
       cargar();
     } else {
       setMsg(r.error ?? "No se pudo publicar.");
@@ -626,15 +673,13 @@ export default function PublicarPanel(
     return null;
   }
 
-  function seguirTikTok(publishId: string) {
-    setTtEstado("procesando");
-    setTtEstadoMotivo("");
+  function seguirVideo(idVideo: string, consultar: typeof estadoTikTok, guardar: (e: Seguimiento) => void) {
+    guardar({ estado: "procesando" });
     let intentos = 0;
     const tic = async () => {
       intentos += 1;
-      const e = await estadoTikTok(publishId, g.tenantLista);
-      if (e?.estado === "publicado") { setTtEstado("publicado"); return; }
-      if (e?.estado === "fallido") { setTtEstado("fallido"); setTtEstadoMotivo(e.motivo); return; }
+      const e = await consultar(idVideo, g.tenantLista);
+      if (e && e.estado !== "procesando") { guardar(e); return; }
       // Hasta ~5 minutos; después queda "procesando" y el historial lo dirá.
       if (intentos < 30) setTimeout(tic, 10_000);
     };
@@ -657,7 +702,7 @@ export default function PublicarPanel(
       {embebido && (
         <HeroSeccion
           titulo="Un post, todas tus redes, una sola vez"
-          bajada={<>Sube tu foto o tu video una vez y sale en Instagram, Facebook y TikTok al mismo tiempo. Sin abrir tres apps.</>}
+          bajada={<>Sube tu foto o tu video una vez y sale en Instagram, Facebook{hayYouTube ? ", TikTok y YouTube" : " y TikTok"} al mismo tiempo. Sin abrir cada app.</>}
           nota="Solo aparecen las redes que tengas conectadas."
           dibujo={<PublicarIlustracion />}
         />
@@ -773,9 +818,9 @@ export default function PublicarPanel(
             />
             {linkNormalizado.error ? (
               <p className="mt-1 text-[0.78rem] font-semibold text-alerta-hondo">{linkNormalizado.error}</p>
-            ) : linkNormalizado.link && (redes.includes("instagram") || redes.includes("tiktok")) ? (
+            ) : linkNormalizado.link && redes.some((r) => r !== "messenger") ? (
               <p className="mt-1 text-[0.78rem] text-frio">
-                En Instagram y TikTok el link va al final del texto pero no se puede tocar: ponlo también en tu bio.
+                En {redes.filter((r) => r !== "messenger").map(nombreRed).join(" y ")} el link va al final del texto pero no siempre se puede tocar: ponlo también en tu bio.
                 En Facebook sí se toca.
               </p>
             ) : null}
@@ -899,6 +944,7 @@ export default function PublicarPanel(
               formato={formato}
               link={linkValido}
               vistaLink={vistaLink}
+              tituloYouTube={ytTitulo}
               cuando={
                 programar && fecha
                   ? new Date(fecha).toLocaleString("es-PE", { dateStyle: "short", timeStyle: "short" })
@@ -934,7 +980,7 @@ export default function PublicarPanel(
             )}
           </p>
           <div className="flex flex-wrap gap-2">
-            {REDES.map((r) => {
+            {REDES.filter((r) => r.id !== "youtube" || hayYouTube).map((r) => {
               const activo = redes.includes(r.id);
               const sinConectar = conectadas !== null && !conectadas.has(r.id);
               const fueraDelReintento = redesReintento !== null && !redesReintento.includes(r.id);
@@ -1150,17 +1196,88 @@ export default function PublicarPanel(
             </div>
           )}
 
-          {ttEstado && (
+          {quiereYouTube && formato !== "historia" && (
+            <div className="mt-3 rounded-tarjeta border border-arena bg-arena/25 p-3">
+              <p className="mb-2 text-[0.85rem] font-bold text-tinta">
+                Se publicará en YouTube{ytCanal && <> en el canal <span className="text-brasa-texto">{ytCanal}</span></>}
+              </p>
+
+              <div className="flex items-center justify-between">
+                <label htmlFor={`${id}-yt-titulo`} className="text-[0.8rem] font-semibold text-tinta-2">Título del video</label>
+                <span className="text-[0.72rem] text-frio">{ytTitulo.length} / {MAX_TITULO_YOUTUBE}</span>
+              </div>
+              <input
+                id={`${id}-yt-titulo`}
+                value={ytTitulo}
+                onChange={(e) => setYtTitulo(e.target.value)}
+                maxLength={MAX_TITULO_YOUTUBE}
+                className="mt-1 w-full rounded-tarjeta border border-linea bg-carta px-3 py-2 text-[0.85rem] text-tinta"
+              />
+              <p className="mt-1 text-[0.72rem] text-frio">El texto del post va como descripción.</p>
+
+              <label htmlFor={`${id}-yt-privacidad`} className="mb-1 mt-3 block text-[0.8rem] font-semibold text-tinta-2">
+                ¿Quién puede ver este video?
+              </label>
+              <select
+                id={`${id}-yt-privacidad`}
+                value={ytPrivacidad}
+                onChange={(e) => setYtPrivacidad(e.target.value as PrivacidadYouTube)}
+                className="w-full rounded-tarjeta border border-linea bg-carta px-3 py-2 text-[0.85rem] text-tinta"
+              >
+                <option value="" disabled>Elige una opción…</option>
+                {PRIVACIDAD_YOUTUBE.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+              </select>
+
+              <fieldset className="mt-3">
+                <legend className="text-[0.8rem] font-semibold text-tinta-2">¿El video está hecho para niños?</legend>
+                <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1.5 text-[0.82rem] text-tinta-2">
+                  {([[false, "No"], [true, "Sí, está dirigido a niños"]] as const).map(([valor, label]) => (
+                    <label key={label} className="flex items-center gap-2">
+                      <input type="radio" name={`${id}-yt-ninos`} checked={ytParaNinos === valor} onChange={() => setYtParaNinos(valor)} />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-1 text-[0.72rem] text-frio">
+                  YouTube obliga a declararlo. Si marcas que sí, apaga los comentarios del video.
+                </p>
+              </fieldset>
+
+              <p className="mt-3 border-t border-arena pt-2 text-[0.74rem] leading-snug text-frio">
+                Al publicar, declaras que el video cumple las{" "}
+                <a href="https://www.youtube.com/t/terms" target="_blank" rel="noreferrer" className="underline">
+                  Condiciones del Servicio de YouTube
+                </a>{" "}y sus normas de la comunidad, y que no infringe derechos de autor ni la privacidad de otros.
+              </p>
+            </div>
+          )}
+
+          {((quiereTikTok && tiktok?.conectado) || quiereYouTube) && formato !== "historia" && (
+            <label className="mt-3 flex items-start gap-2 text-[0.82rem] text-tinta-2">
+              <input type="checkbox" checked={hechoConIA} onChange={(e) => setHechoConIA(e.target.checked)} className="mt-0.5" />
+              <span>
+                El video está hecho con IA
+                <span className="block text-[0.74rem] text-frio">
+                  Lo declaramos en {[quiereTikTok && "TikTok", quiereYouTube && "YouTube"].filter(Boolean).join(" y ")}, que
+                  {quiereTikTok && quiereYouTube ? " piden" : " pide"} avisarlo si las imágenes, el video o la voz parecen reales.
+                </span>
+              </span>
+            </label>
+          )}
+
+          {([["TikTok", ttEstado], ["YouTube", ytEstado]] as const).map(([red, s]) => s && (
             <p
+              key={red}
+              role="status"
               className={`mt-3 rounded-tarjeta px-3 py-2 text-[0.82rem] ${
-                ttEstado === "fallido" ? "bg-alerta-suave text-alerta-hondo" : "bg-arena/40 text-tinta-2"
+                s.estado === "fallido" ? "bg-alerta-suave text-alerta-hondo" : "bg-arena/40 text-tinta-2"
               }`}
             >
-              {ttEstado === "procesando" && "⏳ TikTok está procesando tu video. Puede tardar unos minutos en aparecer en tu perfil."}
-              {ttEstado === "publicado" && "✓ Tu video ya está publicado en TikTok."}
-              {ttEstado === "fallido" && `⛔ TikTok no pudo publicar el video (${ttEstadoMotivo}).`}
+              {s.estado === "procesando" && `⏳ ${red} está procesando tu video. Puede tardar unos minutos en aparecer en tu ${red === "TikTok" ? "perfil" : "canal"}.`}
+              {s.estado === "publicado" && `✓ Tu video ya está publicado en ${red}.`}
+              {s.estado === "fallido" && `⛔ ${red} no pudo publicar el video (${s.motivo}).`}
             </p>
-          )}
+          ))}
 
           {/* REQUISITOS por red elegida: qué falta o qué conviene ajustar */}
           {(chequeos.some((c) => c.lista.length > 0) || historia.length > 0) && (
@@ -1299,7 +1416,7 @@ export default function PublicarPanel(
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[0.74rem] text-frio">
                       {p.destinos.map((d) => (
                         <span key={d.id} className="rounded-full bg-arena px-2 py-0.5 font-semibold">
-                          {d.canal === "instagram" ? "Instagram" : d.canal === "tiktok" ? "TikTok" : "Página de FB"}
+                          {d.canal === "messenger" ? "Página de FB" : nombreRed(d.canal)}
                           {d.formato === "historia" ? " · historia" : ""}
                           {d.estado === "publicada" ? " ✓" : d.estado === "fallida" ? " ✕" : ""}
                         </span>
@@ -1311,7 +1428,7 @@ export default function PublicarPanel(
                     {/* POR QUÉ falló (antes el error quedaba escondido en la BD) */}
                     {errores.map((d) => (
                       <p key={d.id} className="mt-1.5 rounded-tarjeta bg-alerta-suave px-2.5 py-1.5 text-[0.76rem] text-alerta-hondo">
-                        {d.canal === "tiktok" ? "TikTok" : d.canal === "instagram" ? "Instagram" : "Facebook"}
+                        {nombreRed(d.canal)}
                         {d.formato === "historia" ? " (historia)" : ""}: {d.error}
                       </p>
                     ))}

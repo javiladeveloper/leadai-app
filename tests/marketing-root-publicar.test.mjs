@@ -16,6 +16,7 @@ async function marketing(inicial = 'anuncios') {
       obtenerMiPlan: async () => ({ features: { marketing: true } }),
       listarPublicaciones: async t => { lecturas.push(t); return { items: [], siguiente: null }; },
       plantillasPost: async () => [],
+      tiposDeCanal: async () => [],
       listarCanales: async () => [{ id: 'facebook', tipo: 'messenger', activo: true }],
     },
     '@/lib/modo-negocio': { useCapacidadesOptimista: () => ({ tieneAnuncios: true, tieneCampanias: true }) },

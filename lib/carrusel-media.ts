@@ -122,11 +122,43 @@ export function faltaParaPublicar(estado: {
   if (estado.redes.includes('instagram') && estado.cantidadMedia === 0) {
     falta.push('agrega una imagen o video (Instagram lo exige)');
   }
-  if (estado.redes.includes('tiktok') && estado.cantidadMedia === 0) {
-    falta.push('agrega un video (TikTok solo publica videos)');
+  const soloVideo = [['tiktok', 'TikTok'], ['youtube', 'YouTube']].filter(([r]) => estado.redes.includes(r)).map(([, n]) => n);
+  if (soloVideo.length > 0 && estado.cantidadMedia === 0) {
+    falta.push(`agrega un video (${soloVideo.join(' y ')} solo ${soloVideo.length > 1 ? 'publican' : 'publica'} videos)`);
   }
   if (estado.programar && !estado.fecha) falta.push('pon la fecha y hora');
   return falta;
+}
+
+/** Límite de YouTube para el título. */
+export const MAX_TITULO_YOUTUBE = 100;
+/** Hasta aquí un video vertical o cuadrado sale como Short. */
+export const SEG_MAX_SHORT = 180;
+
+/**
+ * YOUTUBE (2026-12-29). El título es obligatorio y "¿es para niños?" lo tiene
+ * que contestar una persona (es una declaración legal), igual que quién lo ve:
+ * nada viene elegido de fábrica.
+ */
+export function faltaParaYouTube(e: { titulo: string; privacidad: string; paraNinos: boolean | null }): string[] {
+  const falta: string[] = [];
+  if (!e.titulo.replace(/[<>]/g, '').trim()) falta.push('ponle un título al video de YouTube');
+  if (!e.privacidad) falta.push('elige quién puede verlo en YouTube');
+  if (e.paraNinos === null) falta.push('di si el video es para niños (YouTube lo exige)');
+  return falta;
+}
+
+export function chequeosDeYouTube(e: {
+  esVideo: boolean; duracionSeg?: number | null; ancho?: number | null; alto?: number | null;
+}): ChequeoHistoria[] {
+  if (!e.esVideo) return [{ nivel: 'bloqueo', texto: 'YouTube solo publica videos: agrega uno (MP4 o MOV).' }];
+  if (e.ancho && e.alto && e.ancho > e.alto) {
+    return [{ nivel: 'aviso', texto: 'Video horizontal: en YouTube saldrá como video normal, no como Short.' }];
+  }
+  if (e.duracionSeg != null && e.duracionSeg > SEG_MAX_SHORT) {
+    return [{ nivel: 'aviso', texto: 'Dura más de 3 minutos: en YouTube saldrá como video normal, no como Short.' }];
+  }
+  return [];
 }
 
 /**
@@ -206,8 +238,10 @@ export function chequeosDeHistoria(e: {
   if (!e.redes.some((r) => r === 'instagram' || r === 'messenger')) {
     c.push({ nivel: 'bloqueo', texto: 'Las historias salen en Instagram y Facebook: elige al menos una de las dos.' });
   }
-  if (e.formato === 'historia' && e.redes.includes('tiktok')) {
-    c.push({ nivel: 'bloqueo', texto: 'TikTok no tiene historias: quítalo o elige "Post e historia".' });
+  for (const [red, nombre] of [['tiktok', 'TikTok'], ['youtube', 'YouTube']]) {
+    if (e.formato === 'historia' && e.redes.includes(red)) {
+      c.push({ nivel: 'bloqueo', texto: `${nombre} no tiene historias: quítalo o elige "Post e historia".` });
+    }
   }
   if (e.cantidadMedia === 0) {
     c.push({ nivel: 'bloqueo', texto: 'La historia necesita una foto o un video.' });

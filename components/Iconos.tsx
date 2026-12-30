@@ -86,6 +86,14 @@ export function IconoTikTok({ className }: P) {
   );
 }
 
+export function IconoYouTube({ className }: P) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path fillRule="evenodd" d="M4.6 5C6.2 4.6 9 4.5 12 4.5s5.8.1 7.4.5c1.1.3 1.9 1.1 2.2 2.2.3 1.3.4 3 .4 4.8s-.1 3.500-.4 4.800c-.3 1.100-1.100 1.900-2.200 2.200-1.600.4-4.400.5-7.400.5s-5.800-.1-7.400-.5c-1.100-.3-1.900-1.100-2.200-2.200C2.100 15.500 2 13.800 2 12s.1-3.500.4-4.800C2.700 6.100 3.500 5.300 4.600 5ZM10 8.700v6.600l5.700-3.300L10 8.700Z" />
+    </svg>
+  );
+}
+
 export function IconoChevron({ className }: P) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden>

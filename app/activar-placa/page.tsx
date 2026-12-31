@@ -43,7 +43,7 @@ type Proposito = "activar" | "demo";
  * Literal y no por env: es una página del panel, y `NEXT_PUBLIC_*` obliga a
  * rebuild igual. Si cambia, se cambia acá y en `WHATSAPP_SOPORTE` del backend.
  */
-const WHATSAPP = "51986110558";
+const WHATSAPP = "51940202780";
 
 /** Cómo se llama el producto según el diseño impreso de la placa. */
 const NOMBRE_MARCA: Record<string, string> = {

@@ -706,7 +706,7 @@ function ContenidoCampanias(
               value={contactosTexto}
               onChange={(e) => setContactosTexto(e.target.value)}
               rows={6}
-              placeholder={"986110558, María\n999888777, Carlos\n51987654321"}
+              placeholder={"987123456, María\n999888777, Carlos\n51987654321"}
               className="mt-1 w-full resize-y rounded-tarjeta bg-arena/60 px-3 py-2.5 font-mono text-[0.84rem] text-tinta outline-none ring-1 ring-linea focus:ring-brasa/40"
             />
             {contactosValidos > 0 && (

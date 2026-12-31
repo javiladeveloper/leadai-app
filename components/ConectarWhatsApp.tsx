@@ -15,7 +15,7 @@ import { traducirErrorMeta } from "@/lib/errores-meta";
  * Espejo de `WHATSAPP_SOPORTE` en el backend. Literal y no por env: es una
  * página del panel y `NEXT_PUBLIC_*` obliga a rebuild igual.
  */
-const WHATSAPP_SOPORTE = "51986110558";
+const WHATSAPP_SOPORTE = "51940202780";
 
 // Tipos mínimos del SDK de Facebook en window.
 declare global {

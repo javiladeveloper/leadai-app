@@ -8,12 +8,15 @@ import {
 } from "@/lib/api";
 import { SkeletonLista } from "@/components/Skeletons";
 import { dinero, porMonedaTexto } from "@/lib/dinero";
-import { mesVecino, nombreMes } from "@/lib/norac";
+import { mesVecino, nombreMes, PESTANAS, type Pestana } from "@/lib/norac";
+import { GastosNorac } from "@/components/admin/GastosNorac";
+import { ResumenLeadAI } from "@/components/admin/ResumenLeadAI";
 
 /**
  * BALANCE DE NORAC (super admin, 2027-01-01): lo que entró, lo que falta
  * cobrar, lo que se gastó y lo que queda en el mes, con el total por producto.
  * Lo de Sania y las suscripciones de LeadAI llegan solos; el resto se anota.
+ * Un solo mes manda en las cifras, los ingresos y los gastos.
  */
 
 const PRODUCTOS: Record<string, string> = {
@@ -122,7 +125,7 @@ function Cifra({ titulo, soles, dolares, detalle, destacada }: {
   );
 }
 
-export function BalanceNorac() {
+export function PanelNorac({ pestana }: { pestana: Pestana }) {
   const [b, setB] = useState<Balance | null>(null);
   const [cargando, setCargando] = useState(true);
   const [form, setForm] = useState<{ id?: string; inicial: IngresoNoracEntrada } | null>(null);
@@ -151,7 +154,7 @@ export function BalanceNorac() {
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[1.2rem] font-bold text-tinta">Balance de {nombreMes(b.mes)}</h2>
+        <h1 className="text-[1.6rem] font-bold text-tinta">Norac, {nombreMes(b.mes)}</h1>
         <div className="flex items-center gap-2">
           <button type="button" aria-label="Mes anterior" onClick={() => cargar(mesVecino(b.mes, -1))} className="rounded-xl px-3 py-2 font-bold text-tinta ring-1 ring-linea">‹</button>
           <select
@@ -182,7 +185,7 @@ export function BalanceNorac() {
         <Cifra titulo="Por cobrar" soles={b.porCobrar.PEN ?? 0} dolares={b.porCobrar.USD ?? 0} />
         <Cifra
           titulo="Gastos" soles={b.gastos.PEN ?? 0} dolares={b.gastos.USD ?? 0}
-          detalle={<Link href="/admin/norac/gastos" className="font-semibold text-brasa">Ver gastos</Link>}
+          detalle={b.gastosPorConfirmar ? `${b.gastosPorConfirmar} por confirmar` : undefined}
         />
         <Cifra
           titulo="Queda" soles={b.queda.PEN ?? 0} dolares={b.queda.USD ?? 0} destacada
@@ -218,20 +221,19 @@ export function BalanceNorac() {
         </div>
       </div>
 
-      {Object.keys(b.publicidad).length > 0 && (
-        <div className="rounded-tarjeta bg-carta p-5 ring-1 ring-linea">
-          <h3 className="text-[1.05rem] font-bold text-tinta">Gastado en publicidad</h3>
-          <dl className="mt-3 grid gap-x-8 sm:grid-cols-2">
-            {Object.entries(b.publicidad).map(([p, t]) => (
-              <div key={p} className="flex items-baseline justify-between gap-3 border-t border-linea py-2 text-[0.88rem]">
-                <dt className="font-semibold text-tinta">Anuncios de {NOMBRES[p] ?? p}</dt>
-                <dd className="font-semibold tabular-nums text-tinta">{porMonedaTexto(t)}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      )}
+      <nav aria-label="Secciones de Norac" className="flex gap-1 border-b border-linea">
+        {(Object.keys(PESTANAS) as Pestana[]).map((p) => (
+          <Link
+            key={p} href={`/admin/norac?ver=${p}`} replace scroll={false} aria-current={p === pestana ? "page" : undefined}
+            className={`-mb-px border-b-2 px-4 py-2.5 text-[0.95rem] font-semibold ${p === pestana ? "border-brasa text-tinta" : "border-transparent text-frio hover:text-tinta"}`}
+          >{PESTANAS[p]}</Link>
+        ))}
+      </nav>
 
+      {pestana === "gastos" && <GastosNorac key={b.mes} mes={b.mes} onCambio={cargar} />}
+      {pestana === "leadai" && <ResumenLeadAI />}
+
+      {pestana === "ingresos" && <>
       <div className="flex flex-wrap gap-2">
         <button
           type="button" className="rounded-xl bg-brasa px-4 py-2 text-[0.9rem] font-bold text-white"
@@ -273,7 +275,7 @@ export function BalanceNorac() {
               </thead>
               <tbody>
                 {ingresos.map((i, n) => (
-                  <tr key={i.id ?? `${i.producto}-${i.cliente}-${n}`} className="border-t border-linea align-top">
+                  <tr key={i.id ?? `${i.producto}-${i.cliente}-${n}`} className="border-t border-linea align-middle">
                     <td className="whitespace-nowrap py-2 pr-4 tabular-nums text-tinta-2">{i.fecha ? `${i.estado === "por_cobrar" ? "vence " : ""}${ddmm(i.fecha)}` : "—"}</td>
                     <td className="py-2">
                       <span className="font-semibold text-tinta">{i.cliente}</span><span className="text-tinta-2"> · {i.concepto}</span>
@@ -316,6 +318,7 @@ export function BalanceNorac() {
           </p>
         )}
       </div>
+      </>}
     </section>
   );
 }

@@ -20,16 +20,14 @@ export const SECCIONES_ADMIN = [
   // Operación de placas NFC (2026-08-29): alta de lotes con PINs, inventario,
   // reset de PIN y liberar para reventa.
   { href: "/admin/placas", label: "Placas", Icono: IconoBandeja },
-  // Torre de control Norac (2026-08-29): MRR real, cuentas, placas por marca
-  // y conexiones del ecosistema — la vista de dueño de grupo.
+  // Norac: ingresos, gastos y lo que queda de todos los productos, en una sola
+  // pantalla (los gastos tenían su propia sección hasta el 01/01/2027).
   { href: "/admin/norac", label: "Norac", Icono: IconoReportes },
-  // Gastos de Norac (2026-12-01): lo que pagamos cada mes, cada moneda por su lado.
-  { href: "/admin/norac/gastos", label: "Gastos", Icono: IconoReportes },
 ];
 
 /**
- * La sección activa es la de prefijo MÁS LARGO (2026-12-01): con "Gastos" en
- * /admin/norac/gastos, el prefijo /admin/norac encendía también "Norac".
+ * La sección activa es la de prefijo MÁS LARGO (2026-12-01): una sección
+ * dentro de otra no enciende las dos.
  * /admin es exacto. La usan el sidebar y la barra de móvil.
  */
 export function seccionActiva(path: string): string | null {

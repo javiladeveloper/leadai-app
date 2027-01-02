@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mesVecino, nombreMes } from "../lib/norac.ts";
+import { mesVecino, nombreMes, pagadoYFalta } from "../lib/norac.ts";
 import { dinero, porMonedaTexto } from "../lib/dinero.ts";
 
 test("los meses cruzan el año en las dos direcciones", () => {
@@ -14,4 +14,13 @@ test("soles y dólares salen por separado, también en negativo", () => {
   assert.equal(porMonedaTexto({ PEN: 0 }), "—");
   assert.equal(porMonedaTexto(undefined), "—");
   assert.equal(dinero("PEN", -16300), "-S/163.00");
+});
+
+test("gastos: lo estimado y lo que está por confirmar todavía no se pagó", () => {
+  assert.deepEqual(pagadoYFalta([
+    { moneda: "PEN", montoCentavos: 100000, estado: "confirmado" },
+    { moneda: "PEN", montoCentavos: 50000, estado: "estimado" },
+    { moneda: "PEN", montoCentavos: 75077, estado: "por_confirmar" },
+    { moneda: "USD", montoCentavos: 3612, estado: "confirmado" },
+  ]), { pagado: { PEN: 100000, USD: 3612 }, falta: { PEN: 125077 } });
 });

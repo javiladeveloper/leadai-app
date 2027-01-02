@@ -21,7 +21,7 @@ import { pagadoYFalta } from "@/lib/norac";
 const CATEGORIAS: Record<string, string> = {
   ia: "IA", tecnologia: "Tecnología", publicidad: "Publicidad", personas: "Personas", otros: "Otros",
 };
-const PRODUCTOS: Record<string, string> = { sania: "Sania", stocknow: "StockNow", leadai: "LeadAI", norac: "Norac Labs" };
+const PRODUCTOS: Record<string, string> = { sania: "Sania", stocknow: "StockNow", leadai: "LeadAI", norac: "Norac Labs", publicidad: "Publicidad para clientes" };
 const ESTADOS: Record<string, string> = { confirmado: "Pagado", estimado: "Por pagar", por_confirmar: "Por confirmar" };
 const ORDEN_CATEGORIAS = Object.keys(CATEGORIAS);
 

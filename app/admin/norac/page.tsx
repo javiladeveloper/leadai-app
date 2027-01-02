@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { adminResumenNorac, type ResumenNorac } from "@/lib/api";
+import { BalanceNorac } from "@/components/admin/BalanceNorac";
 import { SkeletonLista } from "@/components/Skeletons";
 import { solesDeCentavos } from "@/lib/dinero";
 
@@ -45,6 +46,8 @@ export default function AdminNorac() {
           Lo que entra, lo que crece y lo que está conectado — en una pantalla.
         </p>
       </header>
+
+      <BalanceNorac />
 
       {cargando && <SkeletonLista filas={3} />}
 

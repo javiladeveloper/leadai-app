@@ -6,7 +6,8 @@ import {
   type GastoNorac, type GastoNoracEntrada, type MonedaGasto, type PorMoneda, type ResumenGastosNorac,
 } from "@/lib/api";
 import { SkeletonLista } from "@/components/Skeletons";
-import { montoConFormato, solesDeCentavos } from "@/lib/dinero";
+import { dinero, porMonedaTexto } from "@/lib/dinero";
+import { mesVecino, nombreMes } from "@/lib/norac";
 
 /**
  * GASTOS DE NORAC (super admin, 2026-12-01).
@@ -20,35 +21,9 @@ import { montoConFormato, solesDeCentavos } from "@/lib/dinero";
 const CATEGORIAS: Record<string, string> = {
   ia: "IA", tecnologia: "Tecnología", publicidad: "Publicidad", personas: "Personas", otros: "Otros",
 };
-const PRODUCTOS: Record<string, string> = { sania: "Sania", stocknow: "StockNow", leadai: "LeadAI", norac: "Norac (general)" };
+const PRODUCTOS: Record<string, string> = { sania: "Sania", stocknow: "StockNow", leadai: "LeadAI", norac: "Norac Labs" };
 const ESTADOS: Record<string, string> = { confirmado: "Confirmado", estimado: "Estimado", por_confirmar: "Por confirmar" };
 const ORDEN_CATEGORIAS = Object.keys(CATEGORIAS);
-
-const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
-const nombreMes = (mes: string) => {
-  const [a, m] = mes.split("-");
-  return `${MESES[Number(m) - 1] ?? mes} ${a}`;
-};
-const mesVecino = (mes: string, paso: number) => {
-  const [a, m] = mes.split("-").map(Number);
-  const d = new Date(Date.UTC(a, m - 1 + paso, 1));
-  return d.toISOString().slice(0, 7);
-};
-
-function dinero(moneda: string, centavos: number): string {
-  if (moneda === "USD") {
-    const t = montoConFormato(centavos / 100);
-    return t.startsWith("-") ? `-US$${t.slice(1)}` : `US$${t}`;
-  }
-  return solesDeCentavos(centavos);
-}
-
-/** "S/3,124.82 · US$265.73": cada moneda por su lado, nunca sumadas. */
-function porMonedaTexto(t: PorMoneda | undefined): string {
-  if (!t) return "—";
-  const partes = (["PEN", "USD"] as const).filter((m) => t[m] !== undefined && t[m] !== 0).map((m) => dinero(m, t[m] ?? 0));
-  return partes.length ? partes.join(" · ") : "—";
-}
 
 function Variacion({ actual, anterior }: { actual?: number; anterior?: number }) {
   if (!anterior || actual === undefined) return null;
@@ -300,9 +275,10 @@ export default function GastosNorac() {
             </div>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-3">
             <TablaPorMoneda titulo="Por categoría" filas={r.porCategoria} nombres={CATEGORIAS} />
             <TablaPorMoneda titulo="Por producto" filas={r.porProducto} nombres={PRODUCTOS} />
+            <TablaPorMoneda titulo="Publicidad" filas={r.publicidad ?? {}} nombres={PRODUCTOS} />
           </div>
 
           <div className="flex flex-wrap gap-2">

@@ -2574,6 +2574,8 @@ export interface ResumenGastosNorac {
   total: PorMoneda;
   porCategoria: Record<string, PorMoneda>;
   porProducto: Record<string, PorMoneda>;
+  /** Solo anuncios, por lo que anuncian. */
+  publicidad: Record<string, PorMoneda>;
   mesAnterior: { mes: string; total: PorMoneda };
   porConfirmar: number;
 }
@@ -2597,6 +2599,60 @@ export async function adminBorrarGastoNorac(id: string): Promise<void> {
 
 export async function adminCopiarFijosNorac(mes: string): Promise<{ copiados: number }> {
   return api("/admin/norac/gastos/copiar-fijos", { method: "POST", body: { mes }, conEmpresa: false });
+}
+
+// Balance de Norac (super admin, 2027-01-01): lo que entró, lo que falta
+// cobrar, lo gastado y lo que queda en el mes. Sania y LeadAI llegan solos.
+export interface IngresoNorac {
+  /** null = viene de un sistema: no se edita desde el panel. */
+  id: string | null;
+  mes: string;
+  fecha: string | null;
+  cliente: string;
+  concepto: string;
+  producto: string;
+  moneda: MonedaGasto;
+  montoCentavos: number;
+  estado: "cobrado" | "por_cobrar";
+  estimado: boolean;
+  fijo: boolean;
+  nota: string | null;
+}
+export type IngresoNoracEntrada = Omit<IngresoNorac, "id" | "estimado">;
+export interface BalanceNorac {
+  mes: string;
+  meses: string[];
+  entro: PorMoneda;
+  porCobrar: PorMoneda;
+  gastos: PorMoneda;
+  queda: PorMoneda;
+  quedaSiCobras: PorMoneda;
+  porProducto: Record<string, { entro: PorMoneda; porCobrar: PorMoneda; gastos: PorMoneda }>;
+  publicidad: Record<string, PorMoneda>;
+  ingresos: IngresoNorac[];
+  gastosPorConfirmar: number;
+  sania: { estado: "al_dia" | "foto" | "sin_datos"; tomadaEn: string | null; sinPagosAnotados: string[] };
+}
+
+export async function adminBalanceNorac(mes?: string): Promise<BalanceNorac | null> {
+  try { return await api(`/admin/norac/balance${mes ? `?mes=${encodeURIComponent(mes)}` : ""}`, { conEmpresa: false }); }
+  catch { return null; }
+}
+
+export async function adminCrearIngresoNorac(i: IngresoNoracEntrada): Promise<IngresoNorac> {
+  return api("/admin/norac/ingresos", { method: "POST", body: i, conEmpresa: false });
+}
+
+export async function adminEditarIngresoNorac(id: string, cambios: Partial<IngresoNoracEntrada>): Promise<IngresoNorac> {
+  return api(`/admin/norac/ingresos/${encodeURIComponent(id)}`, { method: "PATCH", body: cambios, conEmpresa: false });
+}
+
+export async function adminBorrarIngresoNorac(id: string): Promise<void> {
+  await api(`/admin/norac/ingresos/${encodeURIComponent(id)}`, { method: "DELETE", conEmpresa: false });
+}
+
+export async function adminCopiarIngresosNorac(mes: string): Promise<{ copiados: number }> {
+  return api("/admin/norac/ingresos/copiar-fijos", { method: "POST", body: { mes }, conEmpresa: false });
 }
 
 export async function adminResumenPlacas(): Promise<{

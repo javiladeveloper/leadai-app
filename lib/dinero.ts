@@ -39,3 +39,18 @@ export function solesDeCentavos(centavos: number): string {
 export function solesOGuion(centavos: number | null | undefined): string {
   return centavos === null || centavos === undefined ? "—" : solesDeCentavos(centavos);
 }
+
+/** Céntimos en SU moneda: soles o dólares (panel Norac). */
+export function dinero(moneda: string, centavos: number): string {
+  if (moneda === "USD") {
+    const t = montoConFormato(centavos / 100);
+    return t.startsWith("-") ? `-US$${t.slice(1)}` : `US$${t}`;
+  }
+  return solesDeCentavos(centavos);
+}
+
+/** "S/3,124.82 · US$265.73": cada moneda por su lado, nunca sumadas. */
+export function porMonedaTexto(t: { PEN?: number; USD?: number } | undefined): string {
+  const partes = (["PEN", "USD"] as const).filter((m) => t?.[m]).map((m) => dinero(m, t?.[m] ?? 0));
+  return partes.length ? partes.join(" · ") : "—";
+}
